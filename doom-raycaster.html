@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DOOM-Style Raycaster Engine</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            overflow: hidden;
+            font-family: 'Courier New', monospace;
+            color: #00ff00;
+            cursor: crosshair;
+        }
+
+        #gameCanvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        #minimap {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            border: 2px solid #00ff00;
+            opacity: 0.8;
+            background: rgba(0, 0, 0, 0.7);
+        }
+
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid #00ff00;
+            padding: 15px 25px;
+            border-radius: 5px;
+            text-align: center;
+            font-size: 13px;
+            line-height: 1.6;
+            transition: opacity 0.5s;
+            pointer-events: none;
+        }
+
+        #instructions h3 {
+            margin-bottom: 8px;
+            color: #ff4444;
+            font-size: 16px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        #instructions .key {
+            display: inline-block;
+            background: #333;
+            border: 1px solid #00ff00;
+            padding: 2px 6px;
+            border-radius: 3px;
+            margin: 0 2px;
+            font-weight: bold;
+        }
+
+        #fps {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 14px;
+            color: #ffff00;
+            text-shadow: 1px 1px 2px #000;
+        }
+
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            pointer-events: none;
+        }
+
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(0, 255, 0, 0.6);
+        }
+
+        #crosshair::before {
+            width: 2px;
+            height: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        #crosshair::after {
+            width: 100%;
+            height: 2px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <canvas id="minimap"></canvas>
+    <div id="fps">FPS: 0</div>
+    <div id="crosshair"></div>
+    <div id="instructions">
+        <h3>Raycaster Engine</h3>
+        <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> Move |
+        <span class="key">&larr;</span><span class="key">&rarr;</span> or Mouse - Look |
+        Click to capture mouse
+        <br>
+        <span class="key">Shift</span> Sprint |
+        <span class="key">M</span> Toggle Minimap |
+        <span class="key">H</span> Hide this help
+    </div>
+
+    <script>
+    (function() {
+        'use strict';
+
+        // --- MAP DEFINITION (16x16 maze with interesting layout) ---
+        // 0 = empty, 1-5 = different wall types
+        const MAP = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,2,2,0,0,0,3,3,3,0,0,0,0,4,4,4,4,0,1],
+            [1,0,2,2,0,0,0,0,0,3,0,0,0,0,0,0,0,4,0,1],
+            [1,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,4,0,1],
+            [1,0,0,0,0,5,5,0,0,0,0,0,1,1,1,0,0,0,0,1],
+            [1,0,0,0,0,5,5,0,0,0,0,0,1,0,1,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,1],
+            [1,0,3,0,0,0,0,0,2,2,2,0,0,0,0,0,0,0,0,1],
+            [1,0,3,0,0,0,0,0,2,0,2,0,0,0,0,0,5,5,0,1],
+            [1,0,3,0,0,0,0,0,2,0,2,0,0,0,0,0,5,5,0,1],
+            [1,0,0,0,0,4,0,0,0,0,0,0,0,3,3,0,0,0,0,1],
+            [1,0,0,0,0,4,0,0,0,0,0,0,0,3,0,0,0,0,0,1],
+            [1,0,0,0,0,4,0,0,0,0,0,0,0,3,0,0,2,2,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,1],
+            [1,0,4,4,4,0,0,1,1,1,1,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,4,0,0,1,0,0,1,0,0,5,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,1,0,0,1,0,0,5,0,0,0,4,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,5,0,0,0,4,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        const MAP_WIDTH = MAP[0].length;
+        const MAP_HEIGHT = MAP.length;
+
+        // --- WALL COLORS (by type) ---
+        const WALL_COLORS = {
+            1: { r: 150, g: 0, b: 0 },      // Dark red (brick)
+            2: { r: 0, g: 100, b: 150 },     // Blue-teal (stone)
+            3: { r: 100, g: 100, b: 0 },     // Olive (moss)
+            4: { r: 80, g: 0, b: 120 },      // Purple (crystal)
+            5: { r: 0, g: 120, b: 60 }       // Green (slime)
+        };
+
+        // --- GAME STATE ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimap');
+        const minimapCtx = minimapCanvas.getContext('2d');
+
+        let screenWidth, screenHeight;
+        let imageData, buf, buf8, data;
+
+        const player = {
+            x: 1.5,
+            y: 1.5,
+            angle: 0,
+            fov: Math.PI / 3,
+            moveSpeed: 3.0,
+            rotSpeed: 2.5,
+            radius: 0.2
+        };
+
+        const keys = {};
+        let mouseLocked = false;
+        let showMinimap = true;
+        let showInstructions = true;
+        let lastTime = performance.now();
+        let fps = 0;
+        let fpsCounter = 0;
+        let fpsTime = 0;
+
+        // --- INITIALIZATION ---
+        function resize() {
+            screenWidth = window.innerWidth;
+            screenHeight = window.innerHeight;
+            canvas.width = screenWidth;
+            canvas.height = screenHeight;
+            imageData = ctx.createImageData(screenWidth, screenHeight);
+            buf = new ArrayBuffer(imageData.data.length);
+            buf8 = new Uint8ClampedArray(buf);
+            data = new Uint32Array(buf);
+        }
+
+        function initMinimap() {
+            const scale = 8;
+            minimapCanvas.width = MAP_WIDTH * scale;
+            minimapCanvas.height = MAP_HEIGHT * scale;
+        }
+
+        resize();
+        initMinimap();
+        window.addEventListener('resize', () => { resize(); initMinimap(); });
+
+        // --- INPUT HANDLING ---
+        document.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'KeyM') showMinimap = !showMinimap;
+            if (e.code === 'KeyH') {
+                showInstructions = !showInstructions;
+                document.getElementById('instructions').style.opacity = showInstructions ? '1' : '0';
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        canvas.addEventListener('click', () => {
+            canvas.requestPointerLock();
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            mouseLocked = document.pointerLockElement === canvas;
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (mouseLocked) {
+                player.angle += e.movementX * 0.002;
+            }
+        });
+
+        // --- COLLISION DETECTION ---
+        function isWall(x, y) {
+            const mapX = Math.floor(x);
+            const mapY = Math.floor(y);
+            if (mapX < 0 || mapX >= MAP_WIDTH || mapY < 0 || mapY >= MAP_HEIGHT) return true;
+            return MAP[mapY][mapX] !== 0;
+        }
+
+        function canMove(newX, newY) {
+            const r = player.radius;
+            // Check all four corners of bounding box
+            return !isWall(newX - r, newY - r) &&
+                   !isWall(newX + r, newY - r) &&
+                   !isWall(newX - r, newY + r) &&
+                   !isWall(newX + r, newY + r);
+        }
+
+        // --- PLAYER UPDATE ---
+        function updatePlayer(dt) {
+            let speed = player.moveSpeed * dt;
+            if (keys['ShiftLeft'] || keys['ShiftRight']) speed *= 1.8;
+
+            // Rotation with arrow keys
+            if (keys['ArrowLeft']) player.angle -= player.rotSpeed * dt;
+            if (keys['ArrowRight']) player.angle += player.rotSpeed * dt;
+
+            // Movement
+            let moveX = 0, moveY = 0;
+            const cos = Math.cos(player.angle);
+            const sin = Math.sin(player.angle);
+
+            if (keys['KeyW'] || keys['ArrowUp']) { moveX += cos; moveY += sin; }
+            if (keys['KeyS'] || keys['ArrowDown']) { moveX -= cos; moveY -= sin; }
+            if (keys['KeyA']) { moveX += sin; moveY -= cos; }
+            if (keys['KeyD']) { moveX -= sin; moveY += cos; }
+
+            // Normalize diagonal movement
+            const len = Math.sqrt(moveX * moveX + moveY * moveY);
+            if (len > 0) {
+                moveX = (moveX / len) * speed;
+                moveY = (moveY / len) * speed;
+
+                // Slide along walls (try each axis independently)
+                const newX = player.x + moveX;
+                const newY = player.y + moveY;
+
+                if (canMove(newX, player.y)) {
+                    player.x = newX;
+                } else if (canMove(player.x + moveX * 0.1, player.y)) {
+                    player.x += moveX * 0.1;
+                }
+
+                if (canMove(player.x, newY)) {
+                    player.y = newY;
+                } else if (canMove(player.x, player.y + moveY * 0.1)) {
+                    player.y += moveY * 0.1;
+                }
+            }
+        }
+
+        // --- RAYCASTING RENDERER ---
+        function castRay(rayAngle) {
+            // Normalize angle
+            rayAngle = rayAngle % (2 * Math.PI);
+            if (rayAngle < 0) rayAngle += 2 * Math.PI;
+
+            const sinA = Math.sin(rayAngle);
+            const cosA = Math.cos(rayAngle);
+
+            // DDA algorithm
+            let mapX = Math.floor(player.x);
+            let mapY = Math.floor(player.y);
+
+            const deltaDistX = Math.abs(1 / cosA) || 1e30;
+            const deltaDistY = Math.abs(1 / sinA) || 1e30;
+
+            let stepX, stepY;
+            let sideDistX, sideDistY;
+
+            if (cosA < 0) {
+                stepX = -1;
+                sideDistX = (player.x - mapX) * deltaDistX;
+            } else {
+                stepX = 1;
+                sideDistX = (mapX + 1 - player.x) * deltaDistX;
+            }
+
+            if (sinA < 0) {
+                stepY = -1;
+                sideDistY = (player.y - mapY) * deltaDistY;
+            } else {
+                stepY = 1;
+                sideDistY = (mapY + 1 - player.y) * deltaDistY;
+            }
+
+            // Step through grid
+            let hit = false;
+            let side = 0; // 0 = vertical wall (E/W), 1 = horizontal wall (N/S)
+            let dist = 0;
+            let wallType = 1;
+
+            for (let i = 0; i < 40; i++) {
+                if (sideDistX < sideDistY) {
+                    sideDistX += deltaDistX;
+                    mapX += stepX;
+                    side = 0;
+                } else {
+                    sideDistY += deltaDistY;
+                    mapY += stepY;
+                    side = 1;
+                }
+
+                if (mapX < 0 || mapX >= MAP_WIDTH || mapY < 0 || mapY >= MAP_HEIGHT) break;
+
+                if (MAP[mapY][mapX] > 0) {
+                    hit = true;
+                    wallType = MAP[mapY][mapX];
+                    break;
+                }
+            }
+
+            if (hit) {
+                if (side === 0) {
+                    dist = (mapX - player.x + (1 - stepX) / 2) / cosA;
+                } else {
+                    dist = (mapY - player.y + (1 - stepY) / 2) / sinA;
+                }
+            } else {
+                dist = 40;
+            }
+
+            return { dist: Math.max(dist, 0.01), side, wallType, hit };
+        }
+
+        function render() {
+            const halfHeight = screenHeight / 2;
+            const fov = player.fov;
+
+            for (let x = 0; x < screenWidth; x++) {
+                // Calculate ray angle for this column
+                const rayAngle = player.angle - fov / 2 + (x / screenWidth) * fov;
+                const ray = castRay(rayAngle);
+
+                // Fix fisheye distortion
+                const correctedDist = ray.dist * Math.cos(rayAngle - player.angle);
+
+                // Wall height
+                const wallHeight = Math.min(screenHeight * 2, screenHeight / correctedDist);
+                const wallTop = Math.max(0, Math.floor(halfHeight - wallHeight / 2));
+                const wallBottom = Math.min(screenHeight - 1, Math.floor(halfHeight + wallHeight / 2));
+
+                // Get wall color
+                const baseColor = WALL_COLORS[ray.wallType] || WALL_COLORS[1];
+                let r = baseColor.r;
+                let g = baseColor.g;
+                let b = baseColor.b;
+
+                // Darken N/S sides for depth effect
+                if (ray.side === 1) {
+                    r = Math.floor(r * 0.65);
+                    g = Math.floor(g * 0.65);
+                    b = Math.floor(b * 0.65);
+                }
+
+                // Distance-based dimming for walls
+                const distFactor = Math.max(0.2, 1 - correctedDist / 15);
+                r = Math.floor(r * distFactor);
+                g = Math.floor(g * distFactor);
+                b = Math.floor(b * distFactor);
+
+                // Draw ceiling
+                for (let y = 0; y < wallTop; y++) {
+                    const ceilDist = halfHeight / (halfHeight - y);
+                    const shade = Math.max(0, Math.min(1, 1 - ceilDist / 12));
+                    const cr = Math.floor(20 * shade);
+                    const cg = Math.floor(20 * shade);
+                    const cb = Math.floor(40 * shade);
+                    data[y * screenWidth + x] = (255 << 24) | (cb << 16) | (cg << 8) | cr;
+                }
+
+                // Draw wall
+                for (let y = wallTop; y <= wallBottom; y++) {
+                    data[y * screenWidth + x] = (255 << 24) | (b << 16) | (g << 8) | r;
+                }
+
+                // Draw floor
+                for (let y = wallBottom + 1; y < screenHeight; y++) {
+                    const floorDist = halfHeight / (y - halfHeight);
+                    const shade = Math.max(0, Math.min(1, 1 - floorDist / 12));
+                    const fr = Math.floor(50 * shade);
+                    const fg = Math.floor(35 * shade);
+                    const fb = Math.floor(20 * shade);
+                    data[y * screenWidth + x] = (255 << 24) | (fb << 16) | (fg << 8) | fr;
+                }
+            }
+
+            // Copy buffer to canvas
+            imageData.data.set(buf8);
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        // --- MINIMAP ---
+        function renderMinimap() {
+            if (!showMinimap) {
+                minimapCanvas.style.display = 'none';
+                return;
+            }
+            minimapCanvas.style.display = 'block';
+
+            const scale = 8;
+            minimapCtx.fillStyle = 'rgba(0, 0, 0, 0.9)';
+            minimapCtx.fillRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+
+            // Draw map
+            for (let y = 0; y < MAP_HEIGHT; y++) {
+                for (let x = 0; x < MAP_WIDTH; x++) {
+                    if (MAP[y][x] > 0) {
+                        const c = WALL_COLORS[MAP[y][x]];
+                        minimapCtx.fillStyle = `rgb(${c.r},${c.g},${c.b})`;
+                        minimapCtx.fillRect(x * scale, y * scale, scale - 1, scale - 1);
+                    }
+                }
+            }
+
+            // Draw player
+            const px = player.x * scale;
+            const py = player.y * scale;
+
+            minimapCtx.fillStyle = '#ffff00';
+            minimapCtx.beginPath();
+            minimapCtx.arc(px, py, 3, 0, Math.PI * 2);
+            minimapCtx.fill();
+
+            // Draw view cone
+            const coneLen = 20;
+            const coneAngle = player.fov / 2;
+
+            minimapCtx.strokeStyle = 'rgba(255, 255, 0, 0.4)';
+            minimapCtx.lineWidth = 1;
+            minimapCtx.beginPath();
+            minimapCtx.moveTo(px, py);
+            minimapCtx.lineTo(
+                px + Math.cos(player.angle - coneAngle) * coneLen,
+                py + Math.sin(player.angle - coneAngle) * coneLen
+            );
+            minimapCtx.moveTo(px, py);
+            minimapCtx.lineTo(
+                px + Math.cos(player.angle + coneAngle) * coneLen,
+                py + Math.sin(player.angle + coneAngle) * coneLen
+            );
+            minimapCtx.stroke();
+
+            // Draw direction line
+            minimapCtx.strokeStyle = '#ff0000';
+            minimapCtx.lineWidth = 2;
+            minimapCtx.beginPath();
+            minimapCtx.moveTo(px, py);
+            minimapCtx.lineTo(
+                px + Math.cos(player.angle) * 12,
+                py + Math.sin(player.angle) * 12
+            );
+            minimapCtx.stroke();
+        }
+
+        // --- GAME LOOP ---
+        function gameLoop(timestamp) {
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
+            lastTime = timestamp;
+
+            // FPS counter
+            fpsCounter++;
+            fpsTime += dt;
+            if (fpsTime >= 1) {
+                fps = Math.round(fpsCounter / fpsTime);
+                document.getElementById('fps').textContent = 'FPS: ' + fps;
+                fpsCounter = 0;
+                fpsTime = 0;
+            }
+
+            updatePlayer(dt);
+            render();
+            renderMinimap();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Fade instructions after 8 seconds
+        setTimeout(() => {
+            if (showInstructions) {
+                document.getElementById('instructions').style.opacity = '0.4';
+            }
+        }, 8000);
+
+        // Start game loop
+        requestAnimationFrame(gameLoop);
+    })();
+    </script>
+</body>
+</html>

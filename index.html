@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Web Demos</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif;
+            background: #0a0a0f;
+            color: #e0e0e0;
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        header {
+            text-align: center;
+            padding: 60px 20px 40px;
+            background: linear-gradient(180deg, #12121a 0%, #0a0a0f 100%);
+            border-bottom: 1px solid #1a1a2e;
+        }
+
+        header h1 {
+            font-size: 2.8rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 12px;
+        }
+
+        header p {
+            font-size: 1.1rem;
+            color: #8888aa;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 50px 20px 80px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 28px;
+        }
+
+        .card {
+            background: #13131f;
+            border: 1px solid #1e1e3a;
+            border-radius: 16px;
+            padding: 32px;
+            text-decoration: none;
+            color: inherit;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--card-accent, #667eea), var(--card-accent-end, #764ba2));
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+            border-color: #2a2a4a;
+        }
+
+        .card:hover::before {
+            opacity: 1;
+        }
+
+        .card-icon {
+            width: 56px;
+            height: 56px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+            background: var(--icon-bg, rgba(102, 126, 234, 0.15));
+            border: 1px solid var(--icon-border, rgba(102, 126, 234, 0.3));
+        }
+
+        .card-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: #f0f0f5;
+        }
+
+        .card-desc {
+            font-size: 0.95rem;
+            color: #8888aa;
+            flex-grow: 1;
+        }
+
+        .card-tag {
+            display: inline-block;
+            font-size: 0.75rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: var(--tag-bg, rgba(102, 126, 234, 0.12));
+            color: var(--tag-color, #667eea);
+            align-self: flex-start;
+        }
+
+        /* Card-specific colors */
+        .card-space {
+            --card-accent: #f97316;
+            --card-accent-end: #ef4444;
+            --icon-bg: rgba(249, 115, 22, 0.15);
+            --icon-border: rgba(249, 115, 22, 0.3);
+            --tag-bg: rgba(249, 115, 22, 0.12);
+            --tag-color: #f97316;
+        }
+
+        .card-fractal {
+            --card-accent: #8b5cf6;
+            --card-accent-end: #6366f1;
+            --icon-bg: rgba(139, 92, 246, 0.15);
+            --icon-border: rgba(139, 92, 246, 0.3);
+            --tag-bg: rgba(139, 92, 246, 0.12);
+            --tag-color: #8b5cf6;
+        }
+
+        .card-particle {
+            --card-accent: #06b6d4;
+            --card-accent-end: #0891b2;
+            --icon-bg: rgba(6, 182, 212, 0.15);
+            --icon-border: rgba(6, 182, 212, 0.3);
+            --tag-bg: rgba(6, 182, 212, 0.12);
+            --tag-color: #06b6d4;
+        }
+
+        .card-sorting {
+            --card-accent: #10b981;
+            --card-accent-end: #059669;
+            --icon-bg: rgba(16, 185, 129, 0.15);
+            --icon-border: rgba(16, 185, 129, 0.3);
+            --tag-bg: rgba(16, 185, 129, 0.12);
+            --tag-color: #10b981;
+        }
+
+        .card-doom {
+            --card-accent: #ef4444;
+            --card-accent-end: #dc2626;
+            --icon-bg: rgba(239, 68, 68, 0.15);
+            --icon-border: rgba(239, 68, 68, 0.3);
+            --tag-bg: rgba(239, 68, 68, 0.12);
+            --tag-color: #ef4444;
+        }
+
+        .card-kiro {
+            --card-accent: #667eea;
+            --card-accent-end: #764ba2;
+            --icon-bg: rgba(102, 126, 234, 0.15);
+            --icon-border: rgba(102, 126, 234, 0.3);
+            --tag-bg: rgba(102, 126, 234, 0.12);
+            --tag-color: #667eea;
+        }
+
+        footer {
+            text-align: center;
+            padding: 30px 20px;
+            color: #555;
+            font-size: 0.85rem;
+            border-top: 1px solid #1a1a2e;
+        }
+
+        @media (max-width: 768px) {
+            header h1 {
+                font-size: 2rem;
+            }
+            .grid {
+                grid-template-columns: 1fr;
+            }
+            .container {
+                padding: 30px 16px 60px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Interactive Web Demos</h1>
+        <p>A collection of self-contained browser demos exploring games, simulations, algorithms, and visualizations.</p>
+    </header>
+
+    <div class="container">
+        <div class="grid">
+            <a href="space-invaders.html" class="card card-space">
+                <div class="card-icon">&#9651;</div>
+                <div class="card-title">Space Invaders</div>
+                <div class="card-desc">Classic arcade shooter rebuilt for the browser. Defend Earth against waves of descending alien invaders with your laser cannon.</div>
+                <span class="card-tag">Game</span>
+            </a>
+
+            <a href="fractal-explorer.html" class="card card-fractal">
+                <div class="card-icon">&#8734;</div>
+                <div class="card-title">Fractal Explorer</div>
+                <div class="card-desc">Dive into the infinite complexity of the Mandelbrot set. Zoom, pan, and explore stunning mathematical patterns rendered in real time.</div>
+                <span class="card-tag">Visualization</span>
+            </a>
+
+            <a href="particle-sim.html" class="card card-particle">
+                <div class="card-icon">&#9679;</div>
+                <div class="card-title">Particle Simulator</div>
+                <div class="card-desc">Interactive particle physics with multiple simulation modes including gravity, collisions, and fluid-like behaviors.</div>
+                <span class="card-tag">Simulation</span>
+            </a>
+
+            <a href="sorting-visualizer.html" class="card card-sorting">
+                <div class="card-icon">&#9650;</div>
+                <div class="card-title">Sorting Visualizer</div>
+                <div class="card-desc">Watch sorting algorithms race side by side. Compare bubble sort, quicksort, merge sort, and more with animated bar charts.</div>
+                <span class="card-tag">Algorithm</span>
+            </a>
+
+            <a href="doom-raycaster.html" class="card card-doom">
+                <div class="card-icon">&#9608;</div>
+                <div class="card-title">DOOM Raycaster</div>
+                <div class="card-desc">A first-person raycasting engine inspired by classic DOOM. Navigate a 3D maze using WASD controls with a real-time minimap.</div>
+                <span class="card-tag">Game</span>
+            </a>
+
+            <a href="kiro_capabilities.html" class="card card-kiro">
+                <div class="card-icon">&#9733;</div>
+                <div class="card-title">Kiro Presentation</div>
+                <div class="card-desc">An interactive slideshow presenting Kiro's capabilities as an AI-powered development assistant for modern software teams.</div>
+                <span class="card-tag">Presentation</span>
+            </a>
+        </div>
+    </div>
+
+    <footer>
+        All demos are self-contained HTML files with no external dependencies.
+    </footer>
+</body>
+</html>

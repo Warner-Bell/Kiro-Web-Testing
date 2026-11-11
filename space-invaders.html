@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Invaders</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            font-family: 'Courier New', monospace;
+            color: #0f0;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            border: 2px solid #0f0;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.3), inset 0 0 20px rgba(0, 255, 0, 0.1);
+        }
+
+        #game-canvas {
+            display: block;
+            background: #000;
+        }
+
+        #hud {
+            display: flex;
+            justify-content: space-between;
+            width: 600px;
+            padding: 10px 0;
+            font-size: 18px;
+            text-shadow: 0 0 10px rgba(0, 255, 0, 0.8);
+        }
+
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 10;
+        }
+
+        #overlay.hidden {
+            display: none;
+        }
+
+        #overlay h1 {
+            font-size: 48px;
+            color: #0f0;
+            text-shadow: 0 0 20px rgba(0, 255, 0, 0.8);
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        #overlay h2 {
+            font-size: 28px;
+            color: #ff0;
+            text-shadow: 0 0 15px rgba(255, 255, 0, 0.8);
+            margin-bottom: 10px;
+        }
+
+        #overlay p {
+            font-size: 16px;
+            color: #0f0;
+            margin: 5px 0;
+            text-align: center;
+        }
+
+        #overlay .start-btn {
+            margin-top: 30px;
+            padding: 15px 40px;
+            font-size: 20px;
+            font-family: 'Courier New', monospace;
+            background: transparent;
+            color: #0f0;
+            border: 2px solid #0f0;
+            cursor: pointer;
+            text-shadow: 0 0 10px rgba(0, 255, 0, 0.8);
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.3);
+            transition: all 0.3s;
+        }
+
+        #overlay .start-btn:hover {
+            background: rgba(0, 255, 0, 0.1);
+            box-shadow: 0 0 25px rgba(0, 255, 0, 0.6);
+        }
+
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: -1;
+        }
+    </style>
+</head>
+<body>
+    <canvas class="stars" id="stars-bg"></canvas>
+    <div id="hud">
+        <span id="score-display">SCORE: 0</span>
+        <span id="level-display">LEVEL: 1</span>
+        <span id="lives-display">LIVES: 3</span>
+    </div>
+    <div id="game-container">
+        <canvas id="game-canvas" width="600" height="500"></canvas>
+        <div id="overlay">
+            <h1>SPACE INVADERS</h1>
+            <p>Arrow Keys - Move</p>
+            <p>Spacebar - Shoot</p>
+            <p>P - Pause</p>
+            <button class="start-btn" id="start-btn">START GAME</button>
+        </div>
+    </div>
+
+    <script>
+        // Stars background
+        (function() {
+            const starsCanvas = document.getElementById('stars-bg');
+            const starsCtx = starsCanvas.getContext('2d');
+            starsCanvas.width = window.innerWidth;
+            starsCanvas.height = window.innerHeight;
+            const stars = [];
+            for (let i = 0; i < 200; i++) {
+                stars.push({
+                    x: Math.random() * starsCanvas.width,
+                    y: Math.random() * starsCanvas.height,
+                    size: Math.random() * 2,
+                    speed: Math.random() * 0.5 + 0.1,
+                    opacity: Math.random()
+                });
+            }
+            function animateStars() {
+                starsCtx.clearRect(0, 0, starsCanvas.width, starsCanvas.height);
+                stars.forEach(star => {
+                    star.opacity += (Math.random() - 0.5) * 0.05;
+                    star.opacity = Math.max(0.2, Math.min(1, star.opacity));
+                    starsCtx.fillStyle = `rgba(255, 255, 255, ${star.opacity})`;
+                    starsCtx.fillRect(star.x, star.y, star.size, star.size);
+                    star.y += star.speed;
+                    if (star.y > starsCanvas.height) {
+                        star.y = 0;
+                        star.x = Math.random() * starsCanvas.width;
+                    }
+                });
+                requestAnimationFrame(animateStars);
+            }
+            animateStars();
+        })();
+
+        // Main Game
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('overlay');
+        const startBtn = document.getElementById('start-btn');
+        const scoreDisplay = document.getElementById('score-display');
+        const levelDisplay = document.getElementById('level-display');
+        const livesDisplay = document.getElementById('lives-display');
+
+        const CANVAS_WIDTH = 600;
+        const CANVAS_HEIGHT = 500;
+
+        // Game state
+        let gameState = 'menu'; // menu, playing, paused, gameover, win
+        let score = 0;
+        let lives = 3;
+        let level = 1;
+        let animationId;
+        let lastTime = 0;
+
+        // Input
+        const keys = {};
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                e.preventDefault();
+            }
+            if (e.key === 'p' || e.key === 'P') {
+                if (gameState === 'playing') {
+                    gameState = 'paused';
+                    showOverlay('PAUSED', '', 'RESUME');
+                } else if (gameState === 'paused') {
+                    gameState = 'playing';
+                    overlay.classList.add('hidden');
+                }
+            }
+        });
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        // Player
+        const player = {
+            x: CANVAS_WIDTH / 2 - 20,
+            y: CANVAS_HEIGHT - 50,
+            width: 40,
+            height: 30,
+            speed: 5,
+            color: '#0f0',
+            cooldown: 0,
+            cooldownMax: 15,
+            invincible: 0
+        };
+
+        // Bullets
+        let playerBullets = [];
+        let alienBullets = [];
+
+        // Aliens
+        let aliens = [];
+        let alienDirection = 1;
+        let alienSpeed = 1;
+        let alienDropAmount = 20;
+        let alienShootChance = 0.002;
+        let alienMoveTimer = 0;
+        let alienMoveInterval = 40;
+
+        // Explosions
+        let particles = [];
+
+        // Shields/Barriers
+        let shields = [];
+
+        function createShields() {
+            shields = [];
+            const shieldPositions = [75, 200, 325, 450];
+            shieldPositions.forEach(sx => {
+                const shield = { blocks: [] };
+                for (let row = 0; row < 3; row++) {
+                    for (let col = 0; col < 5; col++) {
+                        shield.blocks.push({
+                            x: sx + col * 10,
+                            y: 390 + row * 10,
+                            width: 10,
+                            height: 10,
+                            health: 3
+                        });
+                    }
+                }
+                shields.push(shield);
+            });
+        }
+
+        function createAliens() {
+            aliens = [];
+            const rows = 5;
+            const cols = 10;
+            const alienWidth = 35;
+            const alienHeight = 25;
+            const padding = 10;
+            const offsetX = (CANVAS_WIDTH - (cols * (alienWidth + padding))) / 2;
+            const offsetY = 40;
+
+            for (let row = 0; row < rows; row++) {
+                for (let col = 0; col < cols; col++) {
+                    let type, points, color;
+                    if (row === 0) {
+                        type = 'squid';
+                        points = 30;
+                        color = '#f0f';
+                    } else if (row < 3) {
+                        type = 'crab';
+                        points = 20;
+                        color = '#0ff';
+                    } else {
+                        type = 'octopus';
+                        points = 10;
+                        color = '#0f0';
+                    }
+                    aliens.push({
+                        x: offsetX + col * (alienWidth + padding),
+                        y: offsetY + row * (alienHeight + padding),
+                        width: alienWidth,
+                        height: alienHeight,
+                        type: type,
+                        points: points,
+                        color: color,
+                        alive: true,
+                        frame: 0
+                    });
+                }
+            }
+        }
+
+        function initGame() {
+            score = 0;
+            lives = 3;
+            level = 1;
+            resetLevel();
+        }
+
+        function resetLevel() {
+            player.x = CANVAS_WIDTH / 2 - 20;
+            player.y = CANVAS_HEIGHT - 50;
+            player.cooldown = 0;
+            player.invincible = 0;
+            playerBullets = [];
+            alienBullets = [];
+            particles = [];
+            alienDirection = 1;
+            alienSpeed = 1 + (level - 1) * 0.3;
+            alienShootChance = 0.002 + (level - 1) * 0.001;
+            alienMoveTimer = 0;
+            alienMoveInterval = Math.max(15, 40 - (level - 1) * 5);
+            createAliens();
+            createShields();
+            updateHUD();
+        }
+
+        function updateHUD() {
+            scoreDisplay.textContent = `SCORE: ${score}`;
+            levelDisplay.textContent = `LEVEL: ${level}`;
+            livesDisplay.textContent = `LIVES: ${lives}`;
+        }
+
+        function showOverlay(title, subtitle, btnText) {
+            overlay.classList.remove('hidden');
+            overlay.innerHTML = `
+                <h1>${title}</h1>
+                ${subtitle ? `<h2>${subtitle}</h2>` : ''}
+                ${btnText ? `<button class="start-btn" onclick="resumeOrRestart('${btnText}')">${btnText}</button>` : ''}
+            `;
+        }
+
+        window.resumeOrRestart = function(action) {
+            if (action === 'RESUME') {
+                gameState = 'playing';
+                overlay.classList.add('hidden');
+            } else if (action === 'PLAY AGAIN' || action === 'START GAME') {
+                initGame();
+                gameState = 'playing';
+                overlay.classList.add('hidden');
+            } else if (action === 'NEXT LEVEL') {
+                level++;
+                resetLevel();
+                gameState = 'playing';
+                overlay.classList.add('hidden');
+            }
+        };
+
+        startBtn.addEventListener('click', () => {
+            initGame();
+            gameState = 'playing';
+            overlay.classList.add('hidden');
+        });
+
+        // Drawing functions
+        function drawPlayer() {
+            if (player.invincible > 0 && Math.floor(player.invincible / 5) % 2 === 0) {
+                return; // Blink when invincible
+            }
+            ctx.save();
+            ctx.fillStyle = player.color;
+            ctx.shadowColor = player.color;
+            ctx.shadowBlur = 10;
+
+            // Ship body
+            ctx.beginPath();
+            ctx.moveTo(player.x + player.width / 2, player.y);
+            ctx.lineTo(player.x + player.width, player.y + player.height);
+            ctx.lineTo(player.x + player.width - 5, player.y + player.height);
+            ctx.lineTo(player.x + player.width / 2, player.y + player.height - 10);
+            ctx.lineTo(player.x + 5, player.y + player.height);
+            ctx.lineTo(player.x, player.y + player.height);
+            ctx.closePath();
+            ctx.fill();
+
+            // Cockpit
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(player.x + player.width / 2 - 3, player.y + 5, 6, 6);
+
+            ctx.restore();
+        }
+
+        function drawAlien(alien) {
+            if (!alien.alive) return;
+            ctx.save();
+            ctx.fillStyle = alien.color;
+            ctx.shadowColor = alien.color;
+            ctx.shadowBlur = 5;
+
+            const x = alien.x;
+            const y = alien.y;
+            const w = alien.width;
+            const h = alien.height;
+            const frame = alien.frame;
+
+            if (alien.type === 'squid') {
+                // Top alien - squid shape
+                ctx.fillRect(x + w * 0.3, y, w * 0.4, h * 0.3);
+                ctx.fillRect(x + w * 0.2, y + h * 0.2, w * 0.6, h * 0.4);
+                ctx.fillRect(x + w * 0.1, y + h * 0.4, w * 0.8, h * 0.3);
+                if (frame === 0) {
+                    ctx.fillRect(x, y + h * 0.6, w * 0.2, h * 0.4);
+                    ctx.fillRect(x + w * 0.8, y + h * 0.6, w * 0.2, h * 0.4);
+                } else {
+                    ctx.fillRect(x + w * 0.15, y + h * 0.6, w * 0.2, h * 0.4);
+                    ctx.fillRect(x + w * 0.65, y + h * 0.6, w * 0.2, h * 0.4);
+                }
+                // Eyes
+                ctx.fillStyle = '#000';
+                ctx.fillRect(x + w * 0.3, y + h * 0.35, w * 0.12, h * 0.15);
+                ctx.fillRect(x + w * 0.58, y + h * 0.35, w * 0.12, h * 0.15);
+            } else if (alien.type === 'crab') {
+                // Middle alien - crab shape
+                ctx.fillRect(x + w * 0.2, y, w * 0.6, h * 0.5);
+                ctx.fillRect(x + w * 0.1, y + h * 0.3, w * 0.8, h * 0.4);
+                if (frame === 0) {
+                    ctx.fillRect(x, y + h * 0.1, w * 0.15, h * 0.4);
+                    ctx.fillRect(x + w * 0.85, y + h * 0.1, w * 0.15, h * 0.4);
+                    ctx.fillRect(x + w * 0.15, y + h * 0.7, w * 0.2, h * 0.3);
+                    ctx.fillRect(x + w * 0.65, y + h * 0.7, w * 0.2, h * 0.3);
+                } else {
+                    ctx.fillRect(x, y + h * 0.3, w * 0.15, h * 0.4);
+                    ctx.fillRect(x + w * 0.85, y + h * 0.3, w * 0.15, h * 0.4);
+                    ctx.fillRect(x + w * 0.1, y + h * 0.7, w * 0.2, h * 0.3);
+                    ctx.fillRect(x + w * 0.7, y + h * 0.7, w * 0.2, h * 0.3);
+                }
+                // Eyes
+                ctx.fillStyle = '#000';
+                ctx.fillRect(x + w * 0.3, y + h * 0.2, w * 0.12, h * 0.15);
+                ctx.fillRect(x + w * 0.58, y + h * 0.2, w * 0.12, h * 0.15);
+            } else {
+                // Bottom alien - octopus shape
+                ctx.fillRect(x + w * 0.15, y, w * 0.7, h * 0.6);
+                ctx.fillRect(x + w * 0.05, y + h * 0.3, w * 0.9, h * 0.3);
+                if (frame === 0) {
+                    ctx.fillRect(x, y + h * 0.6, w * 0.2, h * 0.4);
+                    ctx.fillRect(x + w * 0.25, y + h * 0.6, w * 0.15, h * 0.3);
+                    ctx.fillRect(x + w * 0.6, y + h * 0.6, w * 0.15, h * 0.3);
+                    ctx.fillRect(x + w * 0.8, y + h * 0.6, w * 0.2, h * 0.4);
+                } else {
+                    ctx.fillRect(x + w * 0.05, y + h * 0.6, w * 0.2, h * 0.3);
+                    ctx.fillRect(x + w * 0.3, y + h * 0.6, w * 0.15, h * 0.4);
+                    ctx.fillRect(x + w * 0.55, y + h * 0.6, w * 0.15, h * 0.4);
+                    ctx.fillRect(x + w * 0.75, y + h * 0.6, w * 0.2, h * 0.3);
+                }
+                // Eyes
+                ctx.fillStyle = '#000';
+                ctx.fillRect(x + w * 0.28, y + h * 0.15, w * 0.12, h * 0.2);
+                ctx.fillRect(x + w * 0.6, y + h * 0.15, w * 0.12, h * 0.2);
+            }
+
+            ctx.restore();
+        }
+
+        function drawBullet(bullet, color) {
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 8;
+            ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+            ctx.restore();
+        }
+
+        function drawShields() {
+            shields.forEach(shield => {
+                shield.blocks.forEach(block => {
+                    if (block.health > 0) {
+                        const alpha = block.health / 3;
+                        ctx.fillStyle = `rgba(0, 255, 100, ${alpha})`;
+                        ctx.fillRect(block.x, block.y, block.width, block.height);
+                    }
+                });
+            });
+        }
+
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+                ctx.restore();
+            });
+        }
+
+        // Explosion effect
+        function createExplosion(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    size: Math.random() * 4 + 1,
+                    color: color,
+                    life: 1
+                });
+            }
+        }
+
+        // Update functions
+        function updatePlayer() {
+            if (keys['ArrowLeft'] && player.x > 0) {
+                player.x -= player.speed;
+            }
+            if (keys['ArrowRight'] && player.x < CANVAS_WIDTH - player.width) {
+                player.x += player.speed;
+            }
+            if (keys[' '] && player.cooldown <= 0) {
+                playerBullets.push({
+                    x: player.x + player.width / 2 - 2,
+                    y: player.y,
+                    width: 4,
+                    height: 12,
+                    speed: 7
+                });
+                player.cooldown = player.cooldownMax;
+            }
+            if (player.cooldown > 0) player.cooldown--;
+            if (player.invincible > 0) player.invincible--;
+        }
+
+        function updateBullets() {
+            playerBullets = playerBullets.filter(b => {
+                b.y -= b.speed;
+                return b.y > -b.height;
+            });
+
+            alienBullets = alienBullets.filter(b => {
+                b.y += b.speed;
+                return b.y < CANVAS_HEIGHT;
+            });
+        }
+
+        function updateAliens() {
+            alienMoveTimer++;
+            if (alienMoveTimer < alienMoveInterval) return;
+            alienMoveTimer = 0;
+
+            let shouldDrop = false;
+            const liveAliens = aliens.filter(a => a.alive);
+
+            liveAliens.forEach(alien => {
+                alien.x += alienDirection * alienSpeed * 10;
+                alien.frame = alien.frame === 0 ? 1 : 0;
+            });
+
+            liveAliens.forEach(alien => {
+                if (alien.x + alien.width > CANVAS_WIDTH - 10 || alien.x < 10) {
+                    shouldDrop = true;
+                }
+            });
+
+            if (shouldDrop) {
+                alienDirection *= -1;
+                liveAliens.forEach(alien => {
+                    alien.y += alienDropAmount;
+                    alien.x += alienDirection * alienSpeed * 10;
+                });
+            }
+
+            // Aliens shoot
+            if (liveAliens.length > 0) {
+                liveAliens.forEach(alien => {
+                    if (Math.random() < alienShootChance) {
+                        alienBullets.push({
+                            x: alien.x + alien.width / 2 - 2,
+                            y: alien.y + alien.height,
+                            width: 4,
+                            height: 10,
+                            speed: 3 + level * 0.5
+                        });
+                    }
+                });
+            }
+
+            // Speed up as fewer aliens remain
+            const aliveCount = liveAliens.length;
+            if (aliveCount <= 10) {
+                alienMoveInterval = Math.max(5, 15 - (level - 1) * 2);
+            } else if (aliveCount <= 20) {
+                alienMoveInterval = Math.max(10, 25 - (level - 1) * 3);
+            }
+        }
+
+        function updateParticles() {
+            particles = particles.filter(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                p.vy += 0.1; // gravity
+                return p.life > 0;
+            });
+        }
+
+        function checkCollisions() {
+            // Player bullets vs aliens
+            playerBullets.forEach((bullet, bi) => {
+                aliens.forEach(alien => {
+                    if (!alien.alive) return;
+                    if (rectCollision(bullet, alien)) {
+                        alien.alive = false;
+                        playerBullets.splice(bi, 1);
+                        score += alien.points;
+                        createExplosion(alien.x + alien.width / 2, alien.y + alien.height / 2, alien.color, 15);
+                        updateHUD();
+                    }
+                });
+            });
+
+            // Player bullets vs shields
+            playerBullets.forEach((bullet, bi) => {
+                shields.forEach(shield => {
+                    shield.blocks.forEach(block => {
+                        if (block.health > 0 && rectCollision(bullet, block)) {
+                            block.health--;
+                            playerBullets.splice(bi, 1);
+                        }
+                    });
+                });
+            });
+
+            // Alien bullets vs shields
+            alienBullets.forEach((bullet, bi) => {
+                shields.forEach(shield => {
+                    shield.blocks.forEach(block => {
+                        if (block.health > 0 && rectCollision(bullet, block)) {
+                            block.health--;
+                            alienBullets.splice(bi, 1);
+                        }
+                    });
+                });
+            });
+
+            // Alien bullets vs player
+            if (player.invincible <= 0) {
+                alienBullets.forEach((bullet, bi) => {
+                    const playerRect = { x: player.x, y: player.y, width: player.width, height: player.height };
+                    if (rectCollision(bullet, playerRect)) {
+                        alienBullets.splice(bi, 1);
+                        playerHit();
+                    }
+                });
+            }
+
+            // Aliens reaching player level
+            aliens.forEach(alien => {
+                if (alien.alive && alien.y + alien.height >= player.y) {
+                    gameState = 'gameover';
+                    showOverlay('GAME OVER', `FINAL SCORE: ${score}`, 'PLAY AGAIN');
+                }
+            });
+        }
+
+        function playerHit() {
+            lives--;
+            updateHUD();
+            createExplosion(player.x + player.width / 2, player.y + player.height / 2, '#f00', 20);
+            if (lives <= 0) {
+                gameState = 'gameover';
+                showOverlay('GAME OVER', `FINAL SCORE: ${score}`, 'PLAY AGAIN');
+            } else {
+                player.invincible = 120; // 2 seconds of invincibility
+            }
+        }
+
+        function rectCollision(a, b) {
+            return a.x < b.x + b.width &&
+                   a.x + a.width > b.x &&
+                   a.y < b.y + b.height &&
+                   a.y + a.height > b.y;
+        }
+
+        function checkWin() {
+            const aliveAliens = aliens.filter(a => a.alive);
+            if (aliveAliens.length === 0) {
+                if (level >= 5) {
+                    gameState = 'win';
+                    showOverlay('YOU WIN!', `FINAL SCORE: ${score}`, 'PLAY AGAIN');
+                } else {
+                    gameState = 'paused';
+                    showOverlay(`LEVEL ${level} COMPLETE!`, `SCORE: ${score}`, 'NEXT LEVEL');
+                }
+            }
+        }
+
+        // Main game loop
+        function gameLoop(timestamp) {
+            animationId = requestAnimationFrame(gameLoop);
+
+            if (gameState !== 'playing') return;
+
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            // Draw grid lines (subtle background)
+            ctx.strokeStyle = 'rgba(0, 255, 0, 0.03)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < CANVAS_WIDTH; i += 40) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, CANVAS_HEIGHT);
+                ctx.stroke();
+            }
+            for (let i = 0; i < CANVAS_HEIGHT; i += 40) {
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(CANVAS_WIDTH, i);
+                ctx.stroke();
+            }
+
+            updatePlayer();
+            updateBullets();
+            updateAliens();
+            updateParticles();
+            checkCollisions();
+            checkWin();
+
+            // Draw everything
+            drawShields();
+            drawPlayer();
+            aliens.forEach(drawAlien);
+            playerBullets.forEach(b => drawBullet(b, '#ff0'));
+            alienBullets.forEach(b => drawBullet(b, '#f44'));
+            drawParticles();
+
+            // Draw ground line
+            ctx.strokeStyle = '#0f0';
+            ctx.lineWidth = 2;
+            ctx.shadowColor = '#0f0';
+            ctx.shadowBlur = 5;
+            ctx.beginPath();
+            ctx.moveTo(0, CANVAS_HEIGHT - 10);
+            ctx.lineTo(CANVAS_WIDTH, CANVAS_HEIGHT - 10);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+
+        // Start the game loop
+        gameLoop();
+    </script>
+</body>
+</html>

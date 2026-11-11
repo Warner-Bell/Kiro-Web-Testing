@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sorting Algorithm Visualizer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#1a1a2e;color:#e0e0e0;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px}
+h1{font-size:2rem;margin-bottom:10px;background:linear-gradient(135deg,#667eea,#764ba2);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.subtitle{color:#888;margin-bottom:20px;font-size:0.9rem}
+.controls{display:flex;flex-wrap:wrap;gap:15px;align-items:center;justify-content:center;margin-bottom:20px;padding:15px 25px;background:#16213e;border-radius:12px;border:1px solid #0f3460}
+.control-group{display:flex;flex-direction:column;gap:4px}
+.control-group label{font-size:0.75rem;color:#888;text-transform:uppercase;letter-spacing:1px}
+select,button{padding:8px 16px;border:1px solid #0f3460;border-radius:8px;background:#1a1a2e;color:#e0e0e0;font-size:0.85rem;cursor:pointer;transition:all 0.2s}
+select:hover,button:hover{border-color:#667eea;background:#16213e}
+button.primary{background:linear-gradient(135deg,#667eea,#764ba2);border:none;color:#fff;font-weight:600}
+button.primary:hover{opacity:0.9;transform:translateY(-1px)}
+button.primary:disabled{opacity:0.5;cursor:not-allowed;transform:none}
+button.danger{background:linear-gradient(135deg,#e74c3c,#c0392b);border:none;color:#fff;font-weight:600}
+input[type="range"]{width:120px;accent-color:#667eea}
+.range-value{font-size:0.8rem;color:#667eea;text-align:center}
+.visualizer-container{width:100%;max-width:1200px;margin-bottom:20px}
+.single-view{display:flex;flex-direction:column;align-items:center;width:100%}
+.race-view{display:grid;grid-template-columns:1fr 1fr;gap:15px;width:100%}
+.viz-panel{background:#16213e;border-radius:12px;border:1px solid #0f3460;padding:15px;position:relative}
+.viz-panel h3{text-align:center;font-size:0.85rem;color:#667eea;margin-bottom:10px}
+.bars-container{display:flex;align-items:flex-end;justify-content:center;gap:1px;height:300px;padding:10px 5px 0}
+.race-view .bars-container{height:200px}
+.bar{transition:height 0.05s ease;border-radius:3px 3px 0 0;position:relative}
+.bar.default{background:linear-gradient(to top,#667eea,#764ba2)}
+.bar.comparing{background:linear-gradient(to top,#f39c12,#e67e22)}
+.bar.swapping{background:linear-gradient(to top,#e74c3c,#c0392b)}
+.bar.sorted{background:linear-gradient(to top,#2ecc71,#27ae60)}
+.bar.pivot{background:linear-gradient(to top,#9b59b6,#8e44ad)}
+.stats{display:flex;gap:20px;justify-content:center;margin-top:10px;font-size:0.75rem;color:#888}
+.stats span{display:flex;align-items:center;gap:5px}
+.legend{display:flex;gap:15px;justify-content:center;margin-bottom:15px;flex-wrap:wrap}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:0.75rem;color:#888}
+.legend-color{width:14px;height:14px;border-radius:3px}
+.legend-color.c-default{background:linear-gradient(135deg,#667eea,#764ba2)}
+.legend-color.c-comparing{background:linear-gradient(135deg,#f39c12,#e67e22)}
+.legend-color.c-swapping{background:linear-gradient(135deg,#e74c3c,#c0392b)}
+.legend-color.c-sorted{background:linear-gradient(135deg,#2ecc71,#27ae60)}
+.legend-color.c-pivot{background:linear-gradient(135deg,#9b59b6,#8e44ad)}
+.mode-toggle{display:flex;gap:10px;align-items:center}
+.mode-toggle label{font-size:0.8rem;color:#888}
+.switch{position:relative;width:44px;height:22px}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#0f3460;border-radius:22px;transition:0.3s}
+.slider:before{position:absolute;content:"";height:16px;width:16px;left:3px;bottom:3px;background:#e0e0e0;border-radius:50%;transition:0.3s}
+.switch input:checked+.slider{background:linear-gradient(135deg,#667eea,#764ba2)}
+.switch input:checked+.slider:before{transform:translateX(22px)}
+.race-selector{display:flex;gap:8px;flex-wrap:wrap}
+.race-selector label{display:flex;align-items:center;gap:4px;font-size:0.8rem;cursor:pointer}
+.race-selector input[type="checkbox"]{accent-color:#667eea}
+@media(max-width:768px){.race-view{grid-template-columns:1fr}.controls{flex-direction:column}.bars-container{height:200px}}
+</style>
+</head>
+<body>
+<h1>Sorting Algorithm Visualizer</h1>
+<p class="subtitle">Watch sorting algorithms in action with step-by-step animations</p>
+
+<div class="legend">
+<div class="legend-item"><div class="legend-color c-default"></div>Unsorted</div>
+<div class="legend-item"><div class="legend-color c-comparing"></div>Comparing</div>
+<div class="legend-item"><div class="legend-color c-swapping"></div>Swapping</div>
+<div class="legend-item"><div class="legend-color c-pivot"></div>Pivot</div>
+<div class="legend-item"><div class="legend-color c-sorted"></div>Sorted</div>
+</div>
+
+<div class="controls">
+<div class="control-group">
+<label>Algorithm</label>
+<select id="algorithmSelect">
+<option value="bubble">Bubble Sort</option>
+<option value="quick">Quick Sort</option>
+<option value="merge">Merge Sort</option>
+<option value="heap">Heap Sort</option>
+</select>
+</div>
+<div class="control-group">
+<label>Speed</label>
+<input type="range" id="speedSlider" min="1" max="100" value="50">
+<div class="range-value" id="speedValue">50</div>
+</div>
+<div class="control-group">
+<label>Array Size</label>
+<input type="range" id="sizeSlider" min="10" max="150" value="50">
+<div class="range-value" id="sizeValue">50</div>
+</div>
+<div class="control-group">
+<label>&nbsp;</label>
+<button onclick="generateArray()" id="generateBtn">Regenerate</button>
+</div>
+<div class="control-group">
+<label>&nbsp;</label>
+<button class="primary" onclick="startSort()" id="startBtn">Start</button>
+</div>
+<div class="control-group">
+<label>&nbsp;</label>
+<button class="danger" onclick="stopSort()" id="stopBtn" style="display:none">Stop</button>
+</div>
+<div class="control-group">
+<label>Race Mode</label>
+<label class="switch">
+<input type="checkbox" id="raceToggle" onchange="toggleRaceMode()">
+<span class="slider"></span>
+</label>
+</div>
+</div>
+
+<div id="raceControls" style="display:none;margin-bottom:15px;padding:10px 20px;background:#16213e;border-radius:12px;border:1px solid #0f3460">
+<div class="race-selector">
+<label><input type="checkbox" value="bubble" checked> Bubble Sort</label>
+<label><input type="checkbox" value="quick" checked> Quick Sort</label>
+<label><input type="checkbox" value="merge" checked> Merge Sort</label>
+<label><input type="checkbox" value="heap" checked> Heap Sort</label>
+</div>
+</div>
+
+<div class="visualizer-container" id="visualizerContainer">
+<div class="single-view" id="singleView">
+<div class="viz-panel" style="width:100%">
+<h3 id="singleTitle">Bubble Sort</h3>
+<div class="bars-container" id="barsContainer"></div>
+<div class="stats">
+<span>Comparisons: <strong id="statComparisons">0</strong></span>
+<span>Swaps: <strong id="statSwaps">0</strong></span>
+<span>Time: <strong id="statTime">0ms</strong></span>
+</div>
+</div>
+</div>
+<div class="race-view" id="raceView" style="display:none"></div>
+</div>
+
+<script>
+let array = [];
+let sorting = false;
+let stopRequested = false;
+let animationDelay = 20;
+let raceMode = false;
+let raceInstances = [];
+
+function getDelay() {
+  const speed = parseInt(document.getElementById('speedSlider').value);
+  return Math.max(1, 200 - speed * 2);
+}
+
+function generateArray() {
+  if (sorting) return;
+  const size = parseInt(document.getElementById('sizeSlider').value);
+  array = [];
+  for (let i = 0; i < size; i++) {
+    array.push(Math.floor(Math.random() * 280) + 20);
+  }
+  if (raceMode) {
+    setupRaceView();
+  } else {
+    renderBars(array, document.getElementById('barsContainer'));
+  }
+  resetStats();
+}
+
+function renderBars(arr, container, states = []) {
+  container.innerHTML = '';
+  const w = Math.max(2, Math.floor((container.clientWidth - arr.length) / arr.length));
+  for (let i = 0; i < arr.length; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'bar ' + (states[i] || 'default');
+    bar.style.height = (arr[i] / 300 * 100) + '%';
+    bar.style.width = w + 'px';
+    container.appendChild(bar);
+  }
+}
+
+function resetStats() {
+  document.getElementById('statComparisons').textContent = '0';
+  document.getElementById('statSwaps').textContent = '0';
+  document.getElementById('statTime').textContent = '0ms';
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+document.getElementById('speedSlider').addEventListener('input', function() {
+  document.getElementById('speedValue').textContent = this.value;
+});
+
+document.getElementById('sizeSlider').addEventListener('input', function() {
+  document.getElementById('sizeValue').textContent = this.value;
+  if (!sorting) generateArray();
+});
+
+document.getElementById('algorithmSelect').addEventListener('change', function() {
+  document.getElementById('singleTitle').textContent = this.options[this.selectedIndex].text;
+});
+
+function toggleRaceMode() {
+  raceMode = document.getElementById('raceToggle').checked;
+  document.getElementById('raceControls').style.display = raceMode ? 'block' : 'none';
+  document.getElementById('singleView').style.display = raceMode ? 'none' : 'flex';
+  document.getElementById('raceView').style.display = raceMode ? 'grid' : 'none';
+  document.getElementById('algorithmSelect').disabled = raceMode;
+  if (raceMode) setupRaceView();
+  else generateArray();
+}
+
+function getSelectedRaceAlgorithms() {
+  const checkboxes = document.querySelectorAll('#raceControls input[type=checkbox]:checked');
+  return Array.from(checkboxes).map(cb => cb.value);
+}
+
+function setupRaceView() {
+  const algos = getSelectedRaceAlgorithms();
+  const raceView = document.getElementById('raceView');
+  raceView.innerHTML = '';
+  algos.forEach(algo => {
+    const panel = document.createElement('div');
+    panel.className = 'viz-panel';
+    const names = {bubble:'Bubble Sort',quick:'Quick Sort',merge:'Merge Sort',heap:'Heap Sort'};
+    panel.innerHTML = `<h3>${names[algo]}</h3><div class="bars-container" id="race-bars-${algo}"></div><div class="stats"><span>Comparisons: <strong id="race-comp-${algo}">0</strong></span><span>Swaps: <strong id="race-swap-${algo}">0</strong></span><span>Time: <strong id="race-time-${algo}">0ms</strong></span></div>`;
+    raceView.appendChild(panel);
+  });
+  setTimeout(() => {
+    algos.forEach(algo => {
+      const container = document.getElementById(`race-bars-${algo}`);
+      if (container) renderBars(array, container);
+    });
+  }, 50);
+}
+
+async function startSort() {
+  if (sorting) return;
+  sorting = true;
+  stopRequested = false;
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('stopBtn').style.display = 'inline-block';
+  document.getElementById('generateBtn').disabled = true;
+
+  if (raceMode) {
+    await startRace();
+  } else {
+    const algo = document.getElementById('algorithmSelect').value;
+    const arr = [...array];
+    const container = document.getElementById('barsContainer');
+    const stats = {comparisons:0, swaps:0, startTime:Date.now()};
+    const ctx = {arr, container, stats, statsEls:{comp:document.getElementById('statComparisons'),swap:document.getElementById('statSwaps'),time:document.getElementById('statTime')}};
+    await runAlgorithm(algo, ctx);
+    if (!stopRequested) {
+      const states = arr.map(() => 'sorted');
+      renderBars(arr, container, states);
+    }
+  }
+
+  sorting = false;
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').style.display = 'none';
+  document.getElementById('generateBtn').disabled = false;
+}
+
+async function startRace() {
+  const algos = getSelectedRaceAlgorithms();
+  const promises = algos.map(algo => {
+    const arr = [...array];
+    const container = document.getElementById(`race-bars-${algo}`);
+    const stats = {comparisons:0, swaps:0, startTime:Date.now()};
+    const ctx = {arr, container, stats, statsEls:{comp:document.getElementById(`race-comp-${algo}`),swap:document.getElementById(`race-swap-${algo}`),time:document.getElementById(`race-time-${algo}`)}};
+    return runAlgorithm(algo, ctx).then(() => {
+      if (!stopRequested) {
+        const states = arr.map(() => 'sorted');
+        renderBars(arr, container, states);
+      }
+    });
+  });
+  await Promise.all(promises);
+}
+
+function stopSort() {
+  stopRequested = true;
+}
+
+async function runAlgorithm(algo, ctx) {
+  switch(algo) {
+    case 'bubble': await bubbleSort(ctx); break;
+    case 'quick': await quickSort(ctx, 0, ctx.arr.length - 1); break;
+    case 'merge': await mergeSort(ctx, 0, ctx.arr.length - 1); break;
+    case 'heap': await heapSort(ctx); break;
+  }
+}
+
+async function updateVisual(ctx, states) {
+  if (stopRequested) return;
+  renderBars(ctx.arr, ctx.container, states);
+  ctx.statsEls.comp.textContent = ctx.stats.comparisons;
+  ctx.statsEls.swap.textContent = ctx.stats.swaps;
+  ctx.statsEls.time.textContent = (Date.now() - ctx.stats.startTime) + 'ms';
+  await sleep(getDelay());
+}
+
+async function bubbleSort(ctx) {
+  const arr = ctx.arr;
+  const n = arr.length;
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = 0; j < n - i - 1; j++) {
+      if (stopRequested) return;
+      ctx.stats.comparisons++;
+      const states = Array(n).fill('default');
+      for (let k = n - i; k < n; k++) states[k] = 'sorted';
+      states[j] = 'comparing';
+      states[j+1] = 'comparing';
+      await updateVisual(ctx, states);
+      if (arr[j] > arr[j+1]) {
+        [arr[j], arr[j+1]] = [arr[j+1], arr[j]];
+        ctx.stats.swaps++;
+        states[j] = 'swapping';
+        states[j+1] = 'swapping';
+        await updateVisual(ctx, states);
+      }
+    }
+  }
+}
+
+async function quickSort(ctx, low, high) {
+  if (low >= high || stopRequested) return;
+  const pi = await partition(ctx, low, high);
+  if (stopRequested) return;
+  await quickSort(ctx, low, pi - 1);
+  await quickSort(ctx, pi + 1, high);
+}
+
+async function partition(ctx, low, high) {
+  const arr = ctx.arr;
+  const pivot = arr[high];
+  let i = low - 1;
+  const n = arr.length;
+  for (let j = low; j < high; j++) {
+    if (stopRequested) return low;
+    ctx.stats.comparisons++;
+    const states = Array(n).fill('default');
+    states[high] = 'pivot';
+    states[j] = 'comparing';
+    if (i >= low) states[i] = 'comparing';
+    await updateVisual(ctx, states);
+    if (arr[j] < pivot) {
+      i++;
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+      ctx.stats.swaps++;
+      const swapStates = Array(n).fill('default');
+      swapStates[high] = 'pivot';
+      swapStates[i] = 'swapping';
+      swapStates[j] = 'swapping';
+      await updateVisual(ctx, swapStates);
+    }
+  }
+  [arr[i+1], arr[high]] = [arr[high], arr[i+1]];
+  ctx.stats.swaps++;
+  return i + 1;
+}
+
+async function mergeSort(ctx, left, right) {
+  if (left >= right || stopRequested) return;
+  const mid = Math.floor((left + right) / 2);
+  await mergeSort(ctx, left, mid);
+  if (stopRequested) return;
+  await mergeSort(ctx, mid + 1, right);
+  if (stopRequested) return;
+  await merge(ctx, left, mid, right);
+}
+
+async function merge(ctx, left, mid, right) {
+  const arr = ctx.arr;
+  const n = arr.length;
+  const leftArr = arr.slice(left, mid + 1);
+  const rightArr = arr.slice(mid + 1, right + 1);
+  let i = 0, j = 0, k = left;
+  while (i < leftArr.length && j < rightArr.length) {
+    if (stopRequested) return;
+    ctx.stats.comparisons++;
+    const states = Array(n).fill('default');
+    states[k] = 'comparing';
+    await updateVisual(ctx, states);
+    if (leftArr[i] <= rightArr[j]) {
+      arr[k] = leftArr[i];
+      i++;
+    } else {
+      arr[k] = rightArr[j];
+      j++;
+      ctx.stats.swaps++;
+    }
+    const states2 = Array(n).fill('default');
+    states2[k] = 'swapping';
+    await updateVisual(ctx, states2);
+    k++;
+  }
+  while (i < leftArr.length) {
+    if (stopRequested) return;
+    arr[k] = leftArr[i];
+    const states = Array(n).fill('default');
+    states[k] = 'swapping';
+    await updateVisual(ctx, states);
+    i++; k++;
+  }
+  while (j < rightArr.length) {
+    if (stopRequested) return;
+    arr[k] = rightArr[j];
+    const states = Array(n).fill('default');
+    states[k] = 'swapping';
+    await updateVisual(ctx, states);
+    j++; k++;
+  }
+}
+
+async function heapSort(ctx) {
+  const arr = ctx.arr;
+  const n = arr.length;
+  for (let i = Math.floor(n/2) - 1; i >= 0; i--) {
+    if (stopRequested) return;
+    await heapify(ctx, n, i);
+  }
+  for (let i = n - 1; i > 0; i--) {
+    if (stopRequested) return;
+    [arr[0], arr[i]] = [arr[i], arr[0]];
+    ctx.stats.swaps++;
+    const states = Array(n).fill('default');
+    states[0] = 'swapping';
+    states[i] = 'swapping';
+    for (let k = i + 1; k < n; k++) states[k] = 'sorted';
+    await updateVisual(ctx, states);
+    await heapify(ctx, i, 0);
+  }
+}
+
+async function heapify(ctx, size, root) {
+  const arr = ctx.arr;
+  const n = arr.length;
+  let largest = root;
+  const left = 2 * root + 1;
+  const right = 2 * root + 2;
+  if (left < size) {
+    ctx.stats.comparisons++;
+    if (arr[left] > arr[largest]) largest = left;
+  }
+  if (right < size) {
+    ctx.stats.comparisons++;
+    if (arr[right] > arr[largest]) largest = right;
+  }
+  if (largest !== root) {
+    if (stopRequested) return;
+    const states = Array(n).fill('default');
+    states[root] = 'comparing';
+    states[largest] = 'comparing';
+    for (let k = size; k < n; k++) states[k] = 'sorted';
+    await updateVisual(ctx, states);
+    [arr[root], arr[largest]] = [arr[largest], arr[root]];
+    ctx.stats.swaps++;
+    const states2 = Array(n).fill('default');
+    states2[root] = 'swapping';
+    states2[largest] = 'swapping';
+    for (let k = size; k < n; k++) states2[k] = 'sorted';
+    await updateVisual(ctx, states2);
+    await heapify(ctx, size, largest);
+  }
+}
+
+// Initialize
+generateArray();
+</script>
+</body>
+</html>

@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fractal Explorer - Mandelbrot Set</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a0f;
+            color: #e0e0e0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #canvas {
+            display: block;
+            cursor: crosshair;
+        }
+
+        #controls {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            background: rgba(15, 15, 25, 0.92);
+            border: 1px solid rgba(100, 120, 255, 0.3);
+            border-radius: 12px;
+            padding: 20px;
+            min-width: 280px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            z-index: 100;
+        }
+
+        #controls h1 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            color: #a0b0ff;
+            letter-spacing: 0.5px;
+        }
+
+        .control-group {
+            margin-bottom: 14px;
+        }
+
+        .control-group label {
+            display: block;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #8890a0;
+            margin-bottom: 6px;
+        }
+
+        .control-group .value {
+            font-size: 13px;
+            color: #c0c8e0;
+            font-family: 'SF Mono', 'Fira Code', monospace;
+            word-break: break-all;
+        }
+
+        .slider-group {
+            margin-bottom: 14px;
+        }
+
+        .slider-group label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #8890a0;
+            margin-bottom: 6px;
+        }
+
+        .slider-group label span {
+            color: #a0b0ff;
+            font-family: 'SF Mono', 'Fira Code', monospace;
+            font-size: 12px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(60, 70, 120, 0.4);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #6070ff;
+            border: 2px solid #a0b0ff;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #6070ff;
+            border: 2px solid #a0b0ff;
+            cursor: pointer;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 8px 16px;
+            font-size: 12px;
+            font-weight: 500;
+            border: 1px solid rgba(100, 120, 255, 0.4);
+            border-radius: 6px;
+            background: rgba(60, 70, 150, 0.3);
+            color: #b0c0ff;
+            cursor: pointer;
+            transition: all 0.2s;
+            letter-spacing: 0.5px;
+            margin-right: 8px;
+            margin-bottom: 6px;
+        }
+
+        .btn:hover {
+            background: rgba(80, 90, 180, 0.5);
+            border-color: rgba(120, 140, 255, 0.6);
+            color: #d0d8ff;
+        }
+
+        .btn.active {
+            background: rgba(80, 100, 220, 0.5);
+            border-color: #6080ff;
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(80, 100, 220, 0.3);
+        }
+
+        .button-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+
+        .separator {
+            height: 1px;
+            background: rgba(100, 120, 255, 0.15);
+            margin: 14px 0;
+        }
+
+        .help-text {
+            font-size: 11px;
+            color: #606878;
+            line-height: 1.6;
+            margin-top: 12px;
+        }
+
+        .help-text kbd {
+            display: inline-block;
+            padding: 1px 5px;
+            font-size: 10px;
+            background: rgba(60, 70, 120, 0.3);
+            border: 1px solid rgba(100, 120, 255, 0.2);
+            border-radius: 3px;
+            font-family: inherit;
+        }
+
+        #rendering-indicator {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            background: rgba(15, 15, 25, 0.9);
+            border: 1px solid rgba(255, 180, 60, 0.5);
+            border-radius: 8px;
+            padding: 10px 16px;
+            font-size: 12px;
+            color: #ffb43c;
+            display: none;
+            z-index: 100;
+            backdrop-filter: blur(8px);
+        }
+
+        #rendering-indicator.visible {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+
+    <div id="controls">
+        <h1>Fractal Explorer</h1>
+
+        <div class="control-group">
+            <label>Center (Real, Imag)</label>
+            <div class="value" id="info-center">-0.5, 0.0</div>
+        </div>
+
+        <div class="control-group">
+            <label>Zoom Level</label>
+            <div class="value" id="info-zoom">1.0x</div>
+        </div>
+
+        <div class="separator"></div>
+
+        <div class="slider-group">
+            <label>Iterations <span id="iter-value">200</span></label>
+            <input type="range" id="iter-slider" min="50" max="2000" value="200" step="10">
+        </div>
+
+        <div class="separator"></div>
+
+        <div class="button-row">
+            <button class="btn" id="btn-cycle">Color Cycling: Off</button>
+            <button class="btn" id="btn-reset">Reset View</button>
+        </div>
+
+        <div class="help-text">
+            <kbd>Left Click</kbd> Zoom in at point<br>
+            <kbd>Right Click</kbd> Zoom out at point<br>
+            <kbd>Scroll</kbd> Zoom in/out
+        </div>
+    </div>
+
+    <div id="rendering-indicator">Rendering...</div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            const renderingIndicator = document.getElementById('rendering-indicator');
+
+            // State
+            let state = {
+                centerX: -0.5,
+                centerY: 0.0,
+                zoom: 1.0,
+                maxIter: 200,
+                colorCycling: false,
+                colorOffset: 0
+            };
+
+            let imageData = null;
+            let renderTimeout = null;
+            let animationFrame = null;
+            let isRendering = false;
+
+            // Color palette - smooth multi-color gradient
+            const paletteSize = 2048;
+            let palette = new Uint8Array(paletteSize * 3);
+
+            function buildPalette() {
+                // Beautiful multi-color palette using smooth cosine gradients
+                for (let i = 0; i < paletteSize; i++) {
+                    const t = i / paletteSize;
+
+                    // Attempt a rich, deep color palette
+                    const r = Math.floor(255 * (0.5 + 0.5 * Math.cos(2 * Math.PI * (t * 3.0 + 0.0))));
+                    const g = Math.floor(255 * (0.5 + 0.5 * Math.cos(2 * Math.PI * (t * 3.0 + 0.33))));
+                    const b = Math.floor(255 * (0.5 + 0.5 * Math.cos(2 * Math.PI * (t * 3.0 + 0.67))));
+
+                    palette[i * 3] = Math.max(0, Math.min(255, r));
+                    palette[i * 3 + 1] = Math.max(0, Math.min(255, g));
+                    palette[i * 3 + 2] = Math.max(0, Math.min(255, b));
+                }
+            }
+
+            function resize() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+                imageData = ctx.createImageData(canvas.width, canvas.height);
+                scheduleRender();
+            }
+
+            function getComplexCoords(pixelX, pixelY) {
+                const aspect = canvas.width / canvas.height;
+                const viewWidth = 3.5 / state.zoom;
+                const viewHeight = viewWidth / aspect;
+
+                const x = state.centerX + (pixelX / canvas.width - 0.5) * viewWidth;
+                const y = state.centerY + (pixelY / canvas.height - 0.5) * viewHeight;
+                return { x, y };
+            }
+
+            function render() {
+                if (!imageData) return;
+
+                isRendering = true;
+                renderingIndicator.classList.add('visible');
+
+                const width = canvas.width;
+                const height = canvas.height;
+                const maxIter = state.maxIter;
+                const data = imageData.data;
+                const aspect = width / height;
+                const viewWidth = 3.5 / state.zoom;
+                const viewHeight = viewWidth / aspect;
+                const startX = state.centerX - viewWidth / 2;
+                const startY = state.centerY - viewHeight / 2;
+                const dx = viewWidth / width;
+                const dy = viewHeight / height;
+                const offset = state.colorOffset;
+
+                for (let py = 0; py < height; py++) {
+                    const ci = startY + py * dy;
+                    for (let px = 0; px < width; px++) {
+                        const cr = startX + px * dx;
+
+                        let zr = 0, zi = 0;
+                        let zr2 = 0, zi2 = 0;
+                        let iter = 0;
+
+                        while (zr2 + zi2 <= 4.0 && iter < maxIter) {
+                            zi = 2.0 * zr * zi + ci;
+                            zr = zr2 - zi2 + cr;
+                            zr2 = zr * zr;
+                            zi2 = zi * zi;
+                            iter++;
+                        }
+
+                        const idx = (py * width + px) * 4;
+
+                        if (iter === maxIter) {
+                            // Inside the set - black
+                            data[idx] = 0;
+                            data[idx + 1] = 0;
+                            data[idx + 2] = 0;
+                            data[idx + 3] = 255;
+                        } else {
+                            // Smooth coloring using escape radius
+                            const log2 = Math.log(2);
+                            const logZn = Math.log(zr2 + zi2) / 2;
+                            const nu = Math.log(logZn / log2) / log2;
+                            const smoothIter = iter + 1 - nu;
+
+                            const colorIdx = ((Math.floor(smoothIter * 8) + offset) % paletteSize + paletteSize) % paletteSize;
+
+                            data[idx] = palette[colorIdx * 3];
+                            data[idx + 1] = palette[colorIdx * 3 + 1];
+                            data[idx + 2] = palette[colorIdx * 3 + 2];
+                            data[idx + 3] = 255;
+                        }
+                    }
+                }
+
+                ctx.putImageData(imageData, 0, 0);
+                isRendering = false;
+                renderingIndicator.classList.remove('visible');
+            }
+
+            function scheduleRender() {
+                if (renderTimeout) {
+                    clearTimeout(renderTimeout);
+                }
+                renderTimeout = setTimeout(() => {
+                    render();
+                    updateInfo();
+                }, 20);
+            }
+
+            function updateInfo() {
+                document.getElementById('info-center').textContent =
+                    `${state.centerX.toFixed(12)}, ${state.centerY.toFixed(12)}`;
+                document.getElementById('info-zoom').textContent =
+                    `${state.zoom.toFixed(2)}x`;
+            }
+
+            // Color cycling animation
+            function animateColors() {
+                if (!state.colorCycling) return;
+
+                state.colorOffset = (state.colorOffset + 4) % paletteSize;
+                render();
+                animationFrame = requestAnimationFrame(animateColors);
+            }
+
+            function toggleColorCycling() {
+                state.colorCycling = !state.colorCycling;
+                const btn = document.getElementById('btn-cycle');
+
+                if (state.colorCycling) {
+                    btn.textContent = 'Color Cycling: On';
+                    btn.classList.add('active');
+                    animateColors();
+                } else {
+                    btn.textContent = 'Color Cycling: Off';
+                    btn.classList.remove('active');
+                    if (animationFrame) {
+                        cancelAnimationFrame(animationFrame);
+                        animationFrame = null;
+                    }
+                }
+            }
+
+            function resetView() {
+                state.centerX = -0.5;
+                state.centerY = 0.0;
+                state.zoom = 1.0;
+                state.colorOffset = 0;
+                scheduleRender();
+            }
+
+            // Event handlers
+            canvas.addEventListener('click', function(e) {
+                const coords = getComplexCoords(e.clientX, e.clientY);
+                state.centerX = coords.x;
+                state.centerY = coords.y;
+                state.zoom *= 2.5;
+                scheduleRender();
+            });
+
+            canvas.addEventListener('contextmenu', function(e) {
+                e.preventDefault();
+                const coords = getComplexCoords(e.clientX, e.clientY);
+                state.centerX = coords.x;
+                state.centerY = coords.y;
+                state.zoom /= 2.5;
+                if (state.zoom < 0.1) state.zoom = 0.1;
+                scheduleRender();
+            });
+
+            canvas.addEventListener('wheel', function(e) {
+                e.preventDefault();
+                const coords = getComplexCoords(e.clientX, e.clientY);
+
+                // Move toward the cursor position
+                const factor = e.deltaY < 0 ? 1.3 : 1 / 1.3;
+                const newZoom = state.zoom * factor;
+
+                if (newZoom >= 0.1) {
+                    // Pan toward cursor on zoom in
+                    const lerp = 0.2;
+                    state.centerX += (coords.x - state.centerX) * lerp;
+                    state.centerY += (coords.y - state.centerY) * lerp;
+                    state.zoom = newZoom;
+                    scheduleRender();
+                }
+            }, { passive: false });
+
+            // Iteration slider
+            const iterSlider = document.getElementById('iter-slider');
+            const iterValue = document.getElementById('iter-value');
+
+            iterSlider.addEventListener('input', function() {
+                state.maxIter = parseInt(this.value);
+                iterValue.textContent = state.maxIter;
+            });
+
+            iterSlider.addEventListener('change', function() {
+                scheduleRender();
+            });
+
+            // Buttons
+            document.getElementById('btn-cycle').addEventListener('click', toggleColorCycling);
+            document.getElementById('btn-reset').addEventListener('click', resetView);
+
+            // Window resize
+            window.addEventListener('resize', resize);
+
+            // Initialize
+            buildPalette();
+            resize();
+        })();
+    </script>
+</body>
+</html>

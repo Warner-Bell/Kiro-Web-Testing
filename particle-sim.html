@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Particle Physics Simulator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a0f;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #controls {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            padding: 12px 24px;
+            background: rgba(10, 10, 20, 0.95);
+            border-bottom: 1px solid rgba(0, 255, 255, 0.15);
+            z-index: 10;
+            flex-wrap: wrap;
+        }
+
+        #controls h1 {
+            font-size: 1.2em;
+            font-weight: 600;
+            background: linear-gradient(90deg, #0ff, #f0f);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-right: 10px;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-group label {
+            font-size: 0.85em;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        select, button {
+            background: rgba(30, 30, 50, 0.9);
+            color: #e0e0e0;
+            border: 1px solid rgba(0, 255, 255, 0.3);
+            border-radius: 6px;
+            padding: 6px 14px;
+            font-size: 0.9em;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        select:hover, button:hover {
+            border-color: rgba(0, 255, 255, 0.7);
+            box-shadow: 0 0 8px rgba(0, 255, 255, 0.2);
+        }
+
+        select:focus, button:focus {
+            outline: none;
+            border-color: #0ff;
+            box-shadow: 0 0 12px rgba(0, 255, 255, 0.3);
+        }
+
+        button {
+            background: rgba(0, 255, 255, 0.1);
+            border-color: rgba(0, 255, 255, 0.4);
+        }
+
+        button:active {
+            transform: scale(0.96);
+        }
+
+        #stats {
+            margin-left: auto;
+            display: flex;
+            gap: 16px;
+            font-size: 0.85em;
+        }
+
+        .stat {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .stat-value {
+            color: #0ff;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-label {
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-size: 0.8em;
+        }
+
+        #canvas-container {
+            flex: 1;
+            position: relative;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 10, 20, 0.85);
+            border: 1px solid rgba(0, 255, 255, 0.2);
+            border-radius: 8px;
+            padding: 10px 20px;
+            font-size: 0.8em;
+            color: #888;
+            pointer-events: none;
+            transition: opacity 1s ease;
+        }
+
+        #instructions span {
+            color: #0ff;
+        }
+    </style>
+</head>
+<body>
+    <div id="controls">
+        <h1>Particle Simulator</h1>
+        <div class="control-group">
+            <label>Mode:</label>
+            <select id="mode-select">
+                <option value="fireworks">Fireworks</option>
+                <option value="gravity-well">Gravity Well</option>
+                <option value="fountain">Fountain</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>Gravity:</label>
+            <select id="gravity-select">
+                <option value="0.1">Low</option>
+                <option value="0.25" selected>Medium</option>
+                <option value="0.5">High</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <button id="clear-btn">Clear</button>
+        </div>
+        <div id="stats">
+            <div class="stat">
+                <span class="stat-label">Particles:</span>
+                <span class="stat-value" id="particle-count">0</span>
+            </div>
+            <div class="stat">
+                <span class="stat-label">FPS:</span>
+                <span class="stat-value" id="fps-display">60</span>
+            </div>
+        </div>
+    </div>
+    <div id="canvas-container">
+        <canvas id="canvas"></canvas>
+        <div id="instructions">
+            <span>Click</span> anywhere to create particles | Change <span>mode</span> for different effects
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvas-container');
+        const modeSelect = document.getElementById('mode-select');
+        const gravitySelect = document.getElementById('gravity-select');
+        const clearBtn = document.getElementById('clear-btn');
+        const particleCountEl = document.getElementById('particle-count');
+        const fpsDisplayEl = document.getElementById('fps-display');
+        const instructions = document.getElementById('instructions');
+
+        let particles = [];
+        let gravity = 0.25;
+        let mode = 'fireworks';
+        let mouseX = 0;
+        let mouseY = 0;
+        let mouseDown = false;
+        let lastTime = performance.now();
+        let frameCount = 0;
+        let fps = 60;
+        let fountainTimer = 0;
+
+        const MAX_PARTICLES = 3000;
+
+        const NEON_COLORS = [
+            { r: 0, g: 255, b: 255 },     // Cyan
+            { r: 255, g: 0, b: 255 },     // Magenta
+            { r: 0, g: 255, b: 100 },     // Green
+            { r: 255, g: 255, b: 0 },     // Yellow
+            { r: 255, g: 100, b: 0 },     // Orange
+            { r: 100, g: 100, b: 255 },   // Blue
+            { r: 255, g: 50, b: 100 },    // Pink
+            { r: 0, g: 200, b: 255 },     // Sky blue
+        ];
+
+        function resize() {
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+
+        resize();
+        window.addEventListener('resize', () => {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            resize();
+        });
+
+        function randomColor() {
+            return NEON_COLORS[Math.floor(Math.random() * NEON_COLORS.length)];
+        }
+
+        function createParticle(x, y, vx, vy, color, life) {
+            if (particles.length >= MAX_PARTICLES) return;
+            particles.push({
+                x, y,
+                vx, vy,
+                ax: 0, ay: 0,
+                color: color || randomColor(),
+                life: life || 1.0,
+                decay: 0.003 + Math.random() * 0.008,
+                size: 2 + Math.random() * 2,
+                trail: []
+            });
+        }
+
+        function createExplosion(x, y, count) {
+            const color = randomColor();
+            const burstCount = count || 40 + Math.floor(Math.random() * 30);
+            for (let i = 0; i < burstCount; i++) {
+                const angle = (Math.PI * 2 * i) / burstCount + (Math.random() - 0.5) * 0.3;
+                const speed = 2 + Math.random() * 6;
+                const vx = Math.cos(angle) * speed;
+                const vy = Math.sin(angle) * speed;
+                const particleColor = Math.random() > 0.3 ? color : randomColor();
+                createParticle(x, y, vx, vy, particleColor, 1.0);
+            }
+        }
+
+        function createFirework(x, y) {
+            // Launch upward from bottom, then explode at target
+            const launchX = x;
+            const launchY = container.getBoundingClientRect().height;
+            const color = randomColor();
+            const count = 8;
+            for (let i = 0; i < count; i++) {
+                const targetTime = 0.5 + Math.random() * 0.3;
+                const vx = (x - launchX) / (60 * targetTime) + (Math.random() - 0.5) * 0.5;
+                const vy = (y - launchY) / (60 * targetTime);
+                createParticle(launchX, launchY, vx, vy, color, 0.8);
+            }
+            // Immediate explosion at click point
+            createExplosion(x, y, 50);
+        }
+
+        function createFountain(x, y) {
+            const count = 5;
+            for (let i = 0; i < count; i++) {
+                const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.8;
+                const speed = 4 + Math.random() * 5;
+                const vx = Math.cos(angle) * speed;
+                const vy = Math.sin(angle) * speed;
+                createParticle(x, y, vx, vy, randomColor(), 1.0);
+            }
+        }
+
+        function handleClick(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            mouseX = x;
+            mouseY = y;
+
+            switch (mode) {
+                case 'fireworks':
+                    createFirework(x, y);
+                    break;
+                case 'gravity-well':
+                    createExplosion(x, y, 60);
+                    break;
+                case 'fountain':
+                    createExplosion(x, y, 35);
+                    break;
+            }
+
+            // Hide instructions after first click
+            if (instructions) {
+                instructions.style.opacity = '0';
+                setTimeout(() => instructions.remove(), 1000);
+            }
+        }
+
+        canvas.addEventListener('click', handleClick);
+        canvas.addEventListener('mousedown', (e) => {
+            mouseDown = true;
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+        });
+        canvas.addEventListener('mouseup', () => { mouseDown = false; });
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+        });
+
+        modeSelect.addEventListener('change', (e) => { mode = e.target.value; });
+        gravitySelect.addEventListener('change', (e) => { gravity = parseFloat(e.target.value); });
+        clearBtn.addEventListener('click', () => { particles = []; });
+
+        function update() {
+            const rect = container.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+
+            // Continuous spawning in fountain mode when mouse is down
+            if (mouseDown && mode === 'fountain') {
+                createFountain(mouseX, mouseY);
+            }
+
+            // Continuous spawning in gravity well mode when mouse is down
+            if (mouseDown && mode === 'gravity-well') {
+                for (let i = 0; i < 3; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = 50 + Math.random() * 100;
+                    const px = mouseX + Math.cos(angle) * dist;
+                    const py = mouseY + Math.sin(angle) * dist;
+                    createParticle(px, py, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, randomColor(), 1.0);
+                }
+            }
+
+            // Auto fountain from bottom center
+            if (mode === 'fountain') {
+                fountainTimer++;
+                if (fountainTimer % 2 === 0) {
+                    createFountain(width / 2, height - 10);
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+
+                // Store trail position
+                p.trail.push({ x: p.x, y: p.y, life: p.life });
+                if (p.trail.length > 8) {
+                    p.trail.shift();
+                }
+
+                // Apply gravity
+                p.vy += gravity * 0.3;
+
+                // Gravity well mode: attract to mouse
+                if (mode === 'gravity-well') {
+                    const dx = mouseX - p.x;
+                    const dy = mouseY - p.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+                    const force = 150 / (dist * dist);
+                    p.vx += (dx / dist) * force;
+                    p.vy += (dy / dist) * force;
+                }
+
+                // Apply acceleration
+                p.vx += p.ax;
+                p.vy += p.ay;
+
+                // Apply velocity with damping
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vx *= 0.995;
+                p.vy *= 0.995;
+
+                // Wall bouncing
+                if (p.x <= 0) {
+                    p.x = 0;
+                    p.vx *= -0.7;
+                }
+                if (p.x >= width) {
+                    p.x = width;
+                    p.vx *= -0.7;
+                }
+                if (p.y <= 0) {
+                    p.y = 0;
+                    p.vy *= -0.7;
+                }
+                if (p.y >= height) {
+                    p.y = height;
+                    p.vy *= -0.7;
+                }
+
+                // Decay life
+                p.life -= p.decay;
+
+                // Remove dead particles
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function draw() {
+            const rect = container.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+
+            // Fade effect for trails
+            ctx.fillStyle = 'rgba(10, 10, 15, 0.15)';
+            ctx.fillRect(0, 0, width, height);
+
+            // Draw particles
+            for (const p of particles) {
+                // Draw trail
+                if (p.trail.length > 1) {
+                    for (let t = 0; t < p.trail.length - 1; t++) {
+                        const trailPoint = p.trail[t];
+                        const alpha = (t / p.trail.length) * p.life * 0.4;
+                        const size = p.size * (t / p.trail.length) * 0.6;
+                        ctx.beginPath();
+                        ctx.arc(trailPoint.x, trailPoint.y, size, 0, Math.PI * 2);
+                        ctx.fillStyle = `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, ${alpha})`;
+                        ctx.fill();
+                    }
+                }
+
+                // Draw particle with glow
+                const alpha = p.life;
+                const glowSize = p.size * 3;
+
+                // Outer glow
+                const gradient = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glowSize);
+                gradient.addColorStop(0, `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, ${alpha * 0.6})`);
+                gradient.addColorStop(0.4, `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, ${alpha * 0.2})`);
+                gradient.addColorStop(1, `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, 0)`);
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, glowSize, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+
+                // Core
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${p.color.r}, ${p.color.g}, ${p.color.b}, ${alpha})`;
+                ctx.fill();
+
+                // Bright center
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * 0.4, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.7})`;
+                ctx.fill();
+            }
+
+            // Draw gravity well indicator
+            if (mode === 'gravity-well') {
+                ctx.beginPath();
+                ctx.arc(mouseX, mouseY, 8, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(0, 255, 255, 0.4)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(mouseX, mouseY, 20, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(0, 255, 255, 0.2)';
+                ctx.stroke();
+            }
+        }
+
+        function updateStats() {
+            frameCount++;
+            const now = performance.now();
+            if (now - lastTime >= 1000) {
+                fps = frameCount;
+                frameCount = 0;
+                lastTime = now;
+                fpsDisplayEl.textContent = fps;
+            }
+            particleCountEl.textContent = particles.length;
+        }
+
+        function loop() {
+            update();
+            draw();
+            updateStats();
+            requestAnimationFrame(loop);
+        }
+
+        // Initial burst to show off the simulator
+        setTimeout(() => {
+            const rect = container.getBoundingClientRect();
+            createExplosion(rect.width / 2, rect.height / 2, 50);
+        }, 500);
+
+        loop();
+    </script>
+</body>
+</html>
