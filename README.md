@@ -40,7 +40,7 @@ reuse. These are probes, not a library.
 ## Run it
 
 ```bash
-git clone https://github.com/Tech-Star1/Kiro-Web-Testing.git
+git clone https://github.com/Warner-Bell/Kiro-Web-Testing.git
 cd Kiro-Web-Testing
 ```
 
